@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID
 
-READING_SOURCES = ("simulation", "mqtt", "vendor")
+READING_SOURCES = ("simulation", "mqtt", "vendor", "http")
 
 
 def utc_now() -> datetime:
@@ -14,7 +14,7 @@ class Reading:
     device_id: UUID
     value: float
     unit: str          # e.g. "vwc", "lux"
-    source: str        # "simulation", "mqtt" or "vendor"
+    source: str        # "simulation", "mqtt", "vendor" or "http"
     recorded_at: datetime
 
     def __post_init__(self) -> None:

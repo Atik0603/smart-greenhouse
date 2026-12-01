@@ -205,7 +205,7 @@ export async function assignDeviceZone(deviceId: string, zoneId: string | null):
 
 // --- Phase 5: readings and sampling ---
 
-export type ReadingSource = "simulation" | "mqtt" | "vendor";
+export type ReadingSource = "simulation" | "mqtt" | "vendor" | "http";
 
 export interface ReadingDto {
   device_id: string;

@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 from uuid import UUID
 
@@ -8,14 +9,20 @@ from src.application.devices.actuator_state_service import ActuatorStateService
 from src.application.devices.dto import (
     ActuatorStateDto,
     DeviceDto,
+    DeviceReadingRequest,
+    DeviceSamplingDto,
     SamplingUpdateRequest,
     TransitionRequest,
 )
 from src.application.devices.family_service import DeviceFamilyService
 from src.application.devices.mappers import device_to_dto, devices_to_dtos, with_state
 from src.application.devices.sampling_service import SamplingService
+from src.application.events.composition import get_event_bus
 from src.application.locations.dto import DeviceZoneAssignmentRequest
 from src.application.locations.zone_assignment_service import ZoneAssignmentService
+from src.application.readings.dto import ReadingDto
+from src.application.readings.intake import DeviceReadingIntake
+from src.application.readings.service import ReadingIngest
 from src.domain.actuators.errors import (
     IllegalTransitionError,
     NotAnActuatorError,
@@ -25,12 +32,15 @@ from src.domain.devices.errors import DeviceNotFoundError
 from src.domain.devices.family_factory import UnknownDeviceFamilyError
 from src.domain.devices.sampling import SamplingConfigError
 from src.domain.locations.errors import ZoneNotFoundError
+from src.domain.sensors.ports import SensorReadError
+from src.infrastructure.adapters.sensors.selector import select_sensor_adapter
 from src.infrastructure.db import get_db
 from src.infrastructure.persistence.actuator_state_repository import ActuatorStateRepository
 from src.infrastructure.persistence.device_repository import DeviceRepository
 from src.infrastructure.persistence.location_repository import LocationRepository
+from src.infrastructure.persistence.reading_repository import ReadingRepository
 
-from src.application.events.composition import get_event_bus
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
 
@@ -143,3 +153,58 @@ def transition_actuator(
     return ActuatorStateDto(
         device_id=device_id, state=view.state, allowed_commands=view.allowed_commands
     )
+
+
+# --- Phase 12: device HTTP (a real controller such as an ESP32 uses these two routes) ---
+
+
+def get_reading_intake(db: Session = Depends(get_db)) -> DeviceReadingIntake:
+    ingest = ReadingIngest(
+        DeviceRepository(db), ReadingRepository(db), select_sensor_adapter, get_event_bus()
+    )
+    return DeviceReadingIntake(ingest)
+
+
+@router.get(
+    "/{device_id}/sampling",
+    response_model=DeviceSamplingDto,
+    responses={404: {"description": "Device not found"}},
+    summary="Device HTTP: the sampling interval and tracking flag a controller should follow",
+)
+def get_device_sampling(
+    device_id: UUID,
+    service: SamplingService = Depends(get_sampling_service),
+) -> DeviceSamplingDto:
+    try:
+        device = service.get(device_id)
+    except DeviceNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return DeviceSamplingDto(
+        sampling_interval_seconds=device.sampling_interval_seconds,
+        tracking_enabled=device.tracking_enabled,
+    )
+
+
+@router.post(
+    "/{device_id}/readings",
+    response_model=ReadingDto,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        400: {"description": "Invalid payload, or the device is not a sensor"},
+        404: {"description": "Unknown device (logged and dropped)"},
+    },
+    summary="Device HTTP: a controller posts one reading (translated, then ingested; source=http)",
+)
+def post_device_reading(
+    device_id: UUID,
+    request: DeviceReadingRequest,
+    intake: DeviceReadingIntake = Depends(get_reading_intake),
+) -> ReadingDto:
+    # No publish here: ingest stores the row and publishes ReadingCreated only if tracking is on.
+    try:
+        return intake.accept(device_id, request.model_dump(exclude_none=True), source="http")
+    except DeviceNotFoundError as exc:
+        logger.warning("Dropped HTTP reading for unknown device %s", device_id)
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except SensorReadError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

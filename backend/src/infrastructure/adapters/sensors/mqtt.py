@@ -18,7 +18,7 @@ class MqttSensorAdapter(SensorPort):
             "MQTT devices push their readings; they cannot be read on demand"
         )
 
-    def translate(self, device_id: UUID, payload: dict) -> Reading:
+    def translate(self, device_id: UUID, payload: dict, source: str = "mqtt") -> Reading:
         value = payload.get("value")
         unit = payload.get("unit")
 
@@ -41,6 +41,6 @@ class MqttSensorAdapter(SensorPort):
             device_id=device_id,
             value=float(value),
             unit=unit.strip(),
-            source="mqtt",
+            source=source,
             recorded_at=recorded_at,
         )

@@ -20,3 +20,9 @@ class SamplingService:
         updated = self._devices.update_sampling(device_id, interval_seconds, tracking_enabled)
         assert updated is not None
         return updated
+
+    def get(self, device_id: UUID) -> Device:
+        device = self._devices.get_device(device_id)
+        if device is None:
+            raise DeviceNotFoundError(device_id)
+        return device

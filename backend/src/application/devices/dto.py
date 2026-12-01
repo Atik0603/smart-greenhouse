@@ -31,3 +31,13 @@ class ActuatorStateDto(BaseModel):
     device_id: UUID
     state: str
     allowed_commands: list[str]
+
+class DeviceSamplingDto(BaseModel):
+    sampling_interval_seconds: int
+    tracking_enabled: bool
+
+
+class DeviceReadingRequest(BaseModel):
+    value: float
+    unit: str
+    recorded_at: str | None = None   # optional ISO 8601 with timezone; default is arrival time
