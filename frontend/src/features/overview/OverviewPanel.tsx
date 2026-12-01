@@ -8,6 +8,8 @@ import {
   type OverviewZoneDto,
 } from "../../services/api";
 
+import { isReadingCreated, subscribeRealtime } from "../../services/realtime";
+
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -107,6 +109,34 @@ export default function OverviewPanel() {
   useEffect(() => {
     if (locationId) loadOverview(locationId);
   }, [locationId]);
+
+    // Live: update a zone card's reading in place when a frame names that zone.
+  useEffect(
+    () =>
+      subscribeRealtime((event) => {
+        if (!isReadingCreated(event) || !event.payload.zone_id) return;
+        const p = event.payload;
+        setOverview((current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            zones: current.zones.map((zone) =>
+              zone.id !== p.zone_id
+                ? zone
+                : {
+                    ...zone,
+                    latest_readings: zone.latest_readings.map((r) =>
+                      r.device_id === p.device_id
+                        ? { ...r, value: p.value, unit: p.unit, recorded_at: p.recorded_at }
+                        : r,
+                    ),
+                  },
+            ),
+          };
+        });
+      }),
+    [],
+  );
 
   return (
     <div className="space-y-4">

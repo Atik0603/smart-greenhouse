@@ -7,9 +7,11 @@ import {
   type ReadingDto,
   type ReadingSource,
 } from "../../services/api";
+import { isReadingCreated, subscribeRealtime } from "../../services/realtime";
+import { useConnectionStatus } from "../../services/useConnectionStatus";
 
-// TEMPORARY: poll the latest stored reading every few seconds.
-// Phase 12 replaces this poll with a WebSocket push (reading.created).
+// Fallback poll for the latest stored reading, used only while the live socket is down.
+// While connected, reading.created frames update the card in place (Phase 12).
 const POLL_MS = 3000;
 const MIN_INTERVAL_SECONDS = 5;
 
@@ -45,13 +47,30 @@ export function SensorReadingPanel({ device, onDeviceUpdated }: Props) {
   const [samplingError, setSamplingError] = useState<string | null>(null);
   const [samplingSaved, setSamplingSaved] = useState(false);
 
+  // true while the dashboard WebSocket is connected
+  const live = useConnectionStatus() === "connected";
+
   // Keep the form in sync if the device is updated from elsewhere (e.g. after a save).
   useEffect(() => {
     setIntervalDraft(String(device.sampling_interval_seconds));
     setTrackingDraft(device.tracking_enabled);
   }, [device.sampling_interval_seconds, device.tracking_enabled]);
 
-  // TEMPORARY poll (see comment at the top). Loads from the DB, so a refresh still shows the last value.
+  // Live: apply reading.created frames for this device in place.
+  useEffect(
+    () =>
+      subscribeRealtime((event) => {
+        if (isReadingCreated(event) && event.payload.device_id === device.id) {
+          const { device_id, value, unit, source, recorded_at } = event.payload;
+          setLatest({ device_id, value, unit, source: source as ReadingSource, recorded_at });
+          setPollError(null);
+        }
+      }),
+    [device.id],
+  );
+
+  // Fallback: one catch-up load, then poll only while the socket is down.
+  // Loads from the DB, so a page refresh still shows the last value.
   useEffect(() => {
     let cancelled = false;
 
@@ -68,12 +87,17 @@ export function SensorReadingPanel({ device, onDeviceUpdated }: Props) {
     }
 
     loadLatest();
+    if (live) {
+      return () => {
+        cancelled = true;
+      };
+    }
     const timer = window.setInterval(loadLatest, POLL_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [device.id]);
+  }, [device.id, live]);
 
   async function handleReadNow() {
     setReading(true);

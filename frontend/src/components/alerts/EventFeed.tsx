@@ -10,6 +10,8 @@ import {
 } from "../../services/api";
 import { subscribeRealtime } from "../../services/realtime";
 
+import { useConnectionStatus } from "../../services/useConnectionStatus";
+
 const POLL_MS = 5000;
 
 const SEVERITY_STYLES: Record<AlertSeverity, string> = {
@@ -26,7 +28,8 @@ export default function EventFeed() {
   const [alerts, setAlerts] = useState<AlertDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-
+    
+  const live = useConnectionStatus() === "connected";
   // Location options for the filter (loaded once).
   useEffect(() => {
     listLocations()
@@ -65,8 +68,10 @@ export default function EventFeed() {
     }
 
     load();
-    const timer = setInterval(load, POLL_MS);
-    const unsubscribe = subscribeRealtime(() => load()); // no-op until Phase 12
+    const timer = live ? undefined : setInterval(load, POLL_MS); // poll only as a fallback
+    const unsubscribe = subscribeRealtime((event) => {
+      if (event.type === "alert.created") load(); // a new alert: reload with the current filters
+    });
 
     return () => {
       cancelled = true;
@@ -84,7 +89,7 @@ export default function EventFeed() {
         <div className="mr-auto">
           <h2 className="text-lg font-semibold text-slate-800">Event feed</h2>
           <p className="text-xs text-slate-400">
-            Active alerts · refreshes every 5 s
+             Active alerts · {live ? "live" : "refreshes every 5 s"}
             {lastUpdated && ` · updated ${lastUpdated.toLocaleTimeString()}`}
           </p>
         </div>
