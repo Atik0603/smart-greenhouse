@@ -23,11 +23,13 @@ from src.interfaces.api.actuators import router as actuators_router
 from src.interfaces.api.commands import router as commands_router
 from src.interfaces.api.alerts import router as alerts_router
 
-
-
+from src.application.events.composition import get_connection_manager, get_event_bus
+from src.interfaces.api.ws import router as ws_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    get_connection_manager().attach_loop(asyncio.get_running_loop())   # bridge for broadcasts
+    get_event_bus()                                                    # build the bus + subscribers now
     task = asyncio.create_task(sampler_loop()) if sampler_enabled() else None
     yield
     if task is not None:
@@ -52,6 +54,7 @@ app.include_router(overview_router)
 app.include_router(actuators_router)
 app.include_router(commands_router)
 app.include_router(alerts_router)
+app.include_router(ws_router)
 
 @app.get("/scalar", include_in_schema=False)
 def scalar_docs():
