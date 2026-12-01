@@ -40,6 +40,8 @@ from src.infrastructure.persistence.device_repository import DeviceRepository
 from src.infrastructure.persistence.location_repository import LocationRepository
 from src.infrastructure.persistence.reading_repository import ReadingRepository
 
+from src.interfaces.mqtt_runner import get_mqtt_bridge, publish_sampling_config
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -124,6 +126,7 @@ def update_sampling(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SamplingConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    publish_sampling_config(device, get_mqtt_bridge())
     return device_to_dto(device)
 
 

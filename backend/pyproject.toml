@@ -10,6 +10,8 @@ dependencies = [
     "alembic",
     "pydantic-settings",
     "scalar-fastapi",
+    "paho-mqtt>=2.0",
+
 ]
 
 [project.optional-dependencies]

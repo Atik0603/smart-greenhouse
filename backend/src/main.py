@@ -25,13 +25,31 @@ from src.interfaces.api.alerts import router as alerts_router
 
 from src.application.events.composition import get_connection_manager, get_event_bus
 from src.interfaces.api.ws import router as ws_router
+from src.interfaces.mqtt_runner import get_mqtt_bridge
+
+import logging
+
+# Uvicorn only sets up its own loggers. Give our "src.*" loggers a handler, at INFO.
+# Only the "src" logger, not the root: setting the root to INFO would also turn on SQLAlchemy's SQL logging.
+_app_logger = logging.getLogger("src")
+if not _app_logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
+    _app_logger.addHandler(_handler)
+    _app_logger.setLevel(logging.INFO)
+    _app_logger.propagate = False
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    get_connection_manager().attach_loop(asyncio.get_running_loop())   # bridge for broadcasts
-    get_event_bus()                                                    # build the bus + subscribers now
+    get_connection_manager().attach_loop(asyncio.get_running_loop())
+    get_event_bus()
     task = asyncio.create_task(sampler_loop()) if sampler_enabled() else None
+    bridge = get_mqtt_bridge()
+    if bridge is not None:
+        bridge.start()          # after attach_loop, so MQTT readings can reach the socket
     yield
+    if bridge is not None:
+        bridge.stop()
     if task is not None:
         task.cancel()
 
