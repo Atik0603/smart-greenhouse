@@ -271,3 +271,5 @@ class AlertRow(Base):
 
 
 Index("ix_alerts_created", AlertRow.created_at.desc())
+Index("ix_alerts_status_created", AlertRow.status, AlertRow.created_at.desc())
+Index("ix_alerts_location_created", AlertRow.location_id, AlertRow.created_at.desc())

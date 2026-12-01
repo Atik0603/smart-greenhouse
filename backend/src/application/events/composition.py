@@ -14,6 +14,9 @@ from src.domain.events.events import (
 )
 from src.infrastructure.db import SessionLocal
 
+from src.application.realtime.connection_manager import ConnectionManager
+from src.application.realtime.ws_subscriber import subscribe_dashboard
+
 
 def build_event_bus(session_factory: SessionFactory = SessionLocal) -> EventBus:
     """Create a bus and subscribe every handler, in a fixed order."""
@@ -29,6 +32,14 @@ def build_event_bus(session_factory: SessionFactory = SessionLocal) -> EventBus:
 
 
 @lru_cache(maxsize=1)
+def get_connection_manager() -> ConnectionManager:
+    """The single set of dashboard sockets for this process."""
+    return ConnectionManager()
+
+
+@lru_cache(maxsize=1)
 def get_event_bus() -> EventBus:
-    """The single application-wide bus (requests, the sampler, and Phase 12's socket)."""
-    return build_event_bus()
+    """The single application-wide bus: alert subscribers, then the dashboard socket."""
+    bus = build_event_bus()
+    subscribe_dashboard(bus, get_connection_manager())
+    return bus

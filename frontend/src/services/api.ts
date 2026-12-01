@@ -3,7 +3,7 @@ export interface HealthResponse {
   db: "ok" | "fail";
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8001";
+export const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8001";
 
 export async function getHealth(): Promise<HealthResponse> {
   const res = await fetch(`${API_BASE}/health`);
@@ -205,7 +205,7 @@ export async function assignDeviceZone(deviceId: string, zoneId: string | null):
 
 // --- Phase 5: readings and sampling ---
 
-export type ReadingSource = "simulation" | "mqtt" | "vendor";
+export type ReadingSource = "simulation" | "mqtt" | "vendor" | "http";
 
 export interface ReadingDto {
   device_id: string;
